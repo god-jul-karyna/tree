@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="nb"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>God jul, Karyna – bonsai</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Rye&family=Yesteryear&display=swap" rel="stylesheet">
+<style>
+/* VOICE: slapstick, warm, a 1930s cartoon short, part two
+   IDEA: an old cartoon reel where a gift knocks back and turns into a brick bonsai that builds itself
+   PICTURE: the film itself, filling a portrait stage
+   COLOUR and TYPE: cream, ink and red, brown and green bricks, pink arrives with the bloom; Rye and Yesteryear
+   LAYOUT: one 9:16 stage centred on the phone screen, buttons on top of it */
+:root{color-scheme:dark;--bg:#0b0a08}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);overflow:hidden}
+body{display:grid;place-items:center;font-family:Rye,Georgia,serif}
+@media (prefers-reduced-motion:reduce){.pulse{animation:none!important}}
+#stage{position:relative;width:min(100vw,100dvh*9/16);aspect-ratio:9/16;overflow:hidden;background:#000}
+#reel{position:absolute;inset:0}
+.layer{position:absolute;inset:0;width:100%;height:100%}
+.layer>svg{display:block;width:100%;height:100%}
+#flash{background:#fffaf0;opacity:0;pointer-events:none}
+#film{pointer-events:none}
+#start{border:0;padding:0;margin:0;background:#000;cursor:pointer;transition:opacity .6s}
+#start.gone{opacity:0;pointer-events:none}
+#start:focus-visible{outline:4px solid #f2c14e;outline-offset:-8px}
+#wait{display:none;background:#000;cursor:pointer;transition:opacity .8s}
+#wait.gone{opacity:0;pointer-events:none}
+.pulse{transform-origin:180px 300px;animation:pl 1.1s ease-in-out infinite}
+@keyframes pl{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+#end{position:absolute;left:0;right:0;bottom:3.4%;display:flex;justify-content:center;opacity:0;pointer-events:none;transition:opacity .8s}
+#end.on{opacity:1;pointer-events:auto}
+#end button{font:clamp(15px,4.3vw,19px)/1 Rye,Georgia,serif;min-height:46px;padding:0 1.3em;border-radius:23px;border:3px solid #151515;cursor:pointer;box-shadow:3px 3px 0 #151515;background:#3f7a40;color:#fbf4e4}
+#end :focus-visible{outline:3px solid #f2c14e;outline-offset:3px}
+</style></head><body>
+<div id="stage" aria-label="Julefilm for Karyna: bonsaien">
+  <div id="reel"><div class="layer" id="sc"></div></div>
+  <div class="layer" id="flash"></div>
+  <div class="layer" id="film"></div>
+  <div id="end"><button id="again" type="button">Se igjen</button></div>
+  <button class="layer" id="start" type="button" aria-label="Trykk her for å starte filmen"></button>
+  <div class="layer" id="wait"></div>
+</div>
+<script>
+{
+/* ================= helpers ================= */
+const $=id=>document.getElementById(id);
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const mix=(a,b,t)=>{const A=rgb(a),B=rgb(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')};
+const f=v=>+(+v).toFixed(2);
+const cl=x=>x<0?0:x>1?1:x, seg=(t,a,b)=>cl((t-a)/(b-a)), lerp=(a,b,x)=>a+(b-a)*x;
+const eIO=x=>x<.5?4*x*x*x:1-(-2*x+2)**3/2, eO=x=>1-(1-x)**3, eI=x=>x*x*x;
+const eBack=x=>{const c1=1.9,c3=c1+1;return 1+c3*(x-1)**3+c1*(x-1)**2};
+const hop=(t,a,d)=>{const x=seg(t,a,a+d);return 4*x*(1-x)};
+const QP=(p0,p1,p2,t)=>[(1-t)**2*p0[0]+2*(1-t)*t*p1[0]+t*t*p2[0],(1-t)**2*p0[1]+2*(1-t)*t*p1[1]+t*t*p2[1]];
+const starPts=(cx,cy,R,r=R*.45)=>[...Array(10)].map((_,i)=>{const a=-Math.PI/2+i*Math.PI/5,q=i%2?r:R;return `${f(cx+q*Math.cos(a))},${f(cy+q*Math.sin(a))}`}).join(' ');
+function smooth(pts){const n=pts.length;let d=`M${pts[0].map(f)}`;for(let i=0;i<n;i++){const p0=pts[(i-1+n)%n],p1=pts[i],p2=pts[(i+1)%n],p3=pts[(i+2)%n];
+  d+=` C${f(p1[0]+(p2[0]-p0[0])/6)},${f(p1[1]+(p2[1]-p0[1])/6)} ${f(p2[0]-(p3[0]-p1[0])/6)},${f(p2[1]-(p3[1]-p1[1])/6)} ${f(p2[0])},${f(p2[1])}`}return d+'Z'}
+const svg=(body,defs='',lbl='')=>`<svg viewBox="0 0 360 640" preserveAspectRatio="xMidYMid slice"${lbl?` role="img" aria-label="${lbl}"`:' aria-hidden="true"'}><defs>${defs}</defs>${body}</svg>`;
+const INK='#151515',CR='#efe2c2',CR2='#fbf4e4',RED='#c8352e',RED2='#9e2a24',GRY='#8a8270',DGY='#3d3a34',YEL='#f2c14e',HAIR='#45281a',HAIRL='#7d4c33',SKIN='#f6e2cc',WOOD='#a08a66',TREE='#5d6650',TREE2='#4c5442',FLOOR='#b59f78';
+const K=(w=3)=>` stroke="${INK}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"`;
+const rays=(cx,cy,r1,r2,n,col=INK,w=2,a0=0)=>[...Array(n)].map((_,i)=>{const a=a0+i*2*Math.PI/n;return `<line x1="${f(cx+r1*Math.cos(a))}" y1="${f(cy+r1*Math.sin(a))}" x2="${f(cx+r2*Math.cos(a))}" y2="${f(cy+r2*Math.sin(a))}" stroke="${col}" stroke-width="${w}" stroke-linecap="round"/>`}).join('');
+const flame=(x,y,k=1)=>`<path d="M${x} ${y-15*k} Q${x+5*k} ${y-5*k} ${x} ${y-1.5*k} Q${x-5*k} ${y-5*k} ${x} ${y-15*k}Z" fill="${YEL}"${K(1.6)}/><path d="M${x} ${y-9*k} Q${x+2*k} ${y-4.6*k} ${x} ${y-3*k} Q${x-2*k} ${y-4.6*k} ${x} ${y-9*k}Z" fill="${CR2}"/>`;
+const zig=(x0,x1,y,h=4.5,st=8,col=CR2,w=2.4)=>{let d=`M${x0} ${y}`;for(let x=x0,k=0;x<x1;x+=st/2,k++)d+=` L${f(Math.min(x+st/2,x1))} ${k%2?y:y-h}`;return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round"/>`};
+const emb=(x0,x1,y,h)=>{let o=`<rect x="${x0}" y="${y}" width="${x1-x0}" height="${h}" fill="${CR2}"/><path d="M${x0} ${f(y+h*.1)} H${x1} M${x0} ${f(y+h*.9)} H${x1}" stroke="${INK}" stroke-width="${f(h*.07)}"/>`;
+  const st=h*1.15,c=y+h/2,a=h*.3;for(let x=x0+st/2,i=0;x<x1;x+=st/2,i++){if(i%2===0)o+=`<path d="M${f(x)} ${f(c-a)} L${f(x+a)} ${f(c)} L${f(x)} ${f(c+a)} L${f(x-a)} ${f(c)}Z" fill="${RED}" stroke="${INK}" stroke-width="${f(h*.06)}"/><rect x="${f(x-a*.22)}" y="${f(c-a*.22)}" width="${f(a*.44)}" height="${f(a*.44)}" fill="${INK}" transform="rotate(45 ${f(x)} ${f(c)})"/>`;
+    else o+=`<path d="M${f(x-a*.45)} ${f(c-a*.45)} L${f(x+a*.45)} ${f(c+a*.45)} M${f(x+a*.45)} ${f(c-a*.45)} L${f(x-a*.45)} ${f(c+a*.45)}" stroke="${RED}" stroke-width="${f(h*.1)}" stroke-linecap="round"/>`}
+  return o};
+const glove=(r=7)=>`<circle r="${r}" fill="${CR2}"${K(r/3)}/><circle cx="${-r*.85}" cy="${-r*.2}" r="${r*.42}" fill="${CR2}"${K(r/3.5)}/><path d="M${-r*.2} ${-r*.75} v${r*.6} M${r*.3} ${-r*.75} v${r*.6}" stroke="${INK}" stroke-width="${r/4.5}" stroke-linecap="round"/>`;
+function giftB(x,y,w,h,c,r,dots){let g=`<g class="gf" data-cx="${x+w/2}" data-by="${y+h}"><rect x="${x}" y="${y+5}" width="${w}" height="${h-5}" fill="${c}"/>`;
+  if(dots)for(let j=y+11;j<y+h-3;j+=8)for(let i=x+4+((j-y)%16?4:0);i<x+w-3;i+=9)g+=`<circle cx="${i}" cy="${j}" r="1.8" fill="${CR2}"/>`;
+  g+=`<rect x="${x}" y="${y+5}" width="${w}" height="${h-5}" fill="none"${K(2.5)}/><rect x="${x+w/2-2.5}" y="${y+5}" width="5" height="${h-5}" fill="${r}"${K(1.4)}/><rect x="${x-2}" y="${y}" width="${w+4}" height="8" fill="${c}"${K(2.5)}/><rect x="${x+w/2-2.5}" y="${y}" width="5" height="8" fill="${r}"${K(1.4)}/>`;
+  g+=`<ellipse cx="${x+w/2-6}" cy="${y-3}" rx="6.5" ry="4" transform="rotate(-22 ${x+w/2-6} ${y-3})" fill="${r}"${K(2)}/><ellipse cx="${x+w/2+6}" cy="${y-3}" rx="6.5" ry="4" transform="rotate(22 ${x+w/2+6} ${y-3})" fill="${r}"${K(2)}/><circle cx="${x+w/2}" cy="${y-1}" r="3" fill="${r}"${K(1.6)}/></g>`;
+  return g}
+
+/* ================= the nisse ================= */
+function nisseB(id){
+  return `<g id="${id}"><ellipse cx="0" cy="0" rx="14" ry="3.5" fill="${INK}" opacity=".25"/><g id="${id}in">
+    <path id="${id}l1" fill="none" stroke="${INK}" stroke-width="4" stroke-linecap="round"/><path id="${id}l2" fill="none" stroke="${INK}" stroke-width="4" stroke-linecap="round"/>
+    <ellipse id="${id}f1" rx="7" ry="4" fill="${INK}"/><ellipse id="${id}f2" rx="7" ry="4" fill="${INK}"/>
+    <path d="M-11 -30 Q0 -36 11 -30 L13 -12 Q0 -8 -13 -12Z" fill="#6b5a48"${K(2.5)}/><line x1="-12" x2="12" y1="-18" y2="-18" stroke="${INK}" stroke-width="3"/><rect x="-3" y="-20.5" width="6" height="5" fill="${YEL}"${K(1.2)}/>
+    <path id="${id}a1" fill="none" stroke="${INK}" stroke-width="3.2" stroke-linecap="round"/><path id="${id}a2" fill="none" stroke="${INK}" stroke-width="3.2" stroke-linecap="round"/>
+    <g id="${id}held" opacity="0"></g>
+    <g id="${id}g1">${glove(4.5)}</g><g id="${id}g2">${glove(4.5)}</g>
+    <circle cx="0" cy="-41" r="9" fill="${SKIN}"${K(2)}/><ellipse cx="-3.4" cy="-43" rx="1.6" ry="2.2" fill="${INK}"/><ellipse cx="3.4" cy="-43" rx="1.6" ry="2.2" fill="${INK}"/>
+    <path d="M-9.5 -39 Q-11 -24 0 -19 Q11 -24 9.5 -39 Q0 -33 -9.5 -39Z" fill="${CR2}"${K(2)}/><circle cx="0" cy="-38.5" r="3.6" fill="#e8907e"${K(1.5)}/>
+    <path d="M-11 -46 Q-12 -50 -9 -52 Q0 -60 6 -70 Q12 -78 18 -74 Q10 -64 10 -52 Q12 -49 11 -46Z" fill="${RED}"${K(2.5)}/><rect x="-12" y="-49" width="24" height="5" rx="2.5" fill="${CR2}"${K(1.8)}/><circle cx="18" cy="-74" r="4.5" fill="${CR2}"${K(2)}/>
+  </g></g>`}
+function poseN(id,{hands=[[-10,-16],[10,-16]],run=null}={}){
+  const arm=(sd,h)=>`M${sd*10} -28 Q${f((sd*10+h[0])/2+sd*6)} ${f((-28+h[1])/2+4)} ${f(h[0])} ${f(h[1])}`;
+  $(id+'a1').setAttribute('d',arm(-1,hands[0]));$(id+'a2').setAttribute('d',arm(1,hands[1]));
+  $(id+'g1').setAttribute('transform',`translate(${f(hands[0][0])} ${f(hands[0][1])})`);$(id+'g2').setAttribute('transform',`translate(${f(hands[1][0])} ${f(hands[1][1])})`);
+  const ft=run===null?[[-6,-3],[6,-3]]:[[7*Math.sin(run),-3-4*Math.max(0,Math.cos(run))],[-7*Math.sin(run),-3-4*Math.max(0,-Math.cos(run))]];
+  [[1,-4],[2,4]].forEach(([n,hx],i)=>{$(id+'l'+n).setAttribute('d',`M${hx} -12 Q${hx*1.5} -6 ${f(ft[i][0])} ${f(ft[i][1])}`);$(id+'f'+n).setAttribute('cx',f(ft[i][0]+(run===null?0:2)));$(id+'f'+n).setAttribute('cy',f(ft[i][1]+1))})}
+
+/* ================= sound ================= */
+let AC,OUT,NB;
+function initAudio(){AC=new (window.AudioContext||window.webkitAudioContext)();OUT=AC.createDynamicsCompressor();OUT.connect(AC.destination);
+  NB=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);const d=NB.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
+const mf=m=>440*2**((m-69)/12);
+function tone(t,fr,dur,{type='sine',vol=.2,at=.005,to=null}={}){const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(fr,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+dur);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+at);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g).connect(OUT);o.start(t);o.stop(t+dur+.05)}
+function noise(t,dur,{vol=.2,type='bandpass',fr=1000,to=null,q=1,at=.005}={}){const s=AC.createBufferSource();s.buffer=NB;const fl=AC.createBiquadFilter();fl.type=type;fl.frequency.setValueAtTime(fr,t);if(to)fl.frequency.exponentialRampToValueAtTime(to,t+dur);fl.Q.value=q;
+  const g=AC.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+at);g.gain.exponentialRampToValueAtTime(.0001,t+dur);s.connect(fl).connect(g).connect(OUT);s.start(t,Math.random()*.4);s.stop(t+dur+.05)}
+function bell(t,m,vol=.1,dur=1.1){const fr=mf(m);tone(t,fr,dur,{vol});tone(t,fr*2,dur*.6,{vol:vol*.35});tone(t,fr*3.01,dur*.35,{vol:vol*.18,type:'triangle'})}
+const sparkle=(t,base=84,n=5,step=.07,vol=.07)=>{[0,4,7,12,16,19,24].slice(0,n).forEach((s,i)=>bell(t+i*step,base+s,vol,.7))};
+function whistle(t,a,b,dur,vol=.1){const o=AC.createOscillator(),l=AC.createOscillator(),lg=AC.createGain(),g=AC.createGain();o.frequency.setValueAtTime(a,t);o.frequency.exponentialRampToValueAtTime(b,t+dur);l.frequency.value=12;lg.gain.value=a*.03;l.connect(lg).connect(o.frequency);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.03);g.gain.setValueAtTime(vol,t+dur*.8);g.gain.linearRampToValueAtTime(.0001,t+dur);o.connect(g).connect(OUT);o.start(t);l.start(t);o.stop(t+dur+.05);l.stop(t+dur+.05)}
+/* ================= bonsai: palette and music map ================= */
+const GRN='#5e9c55',GRN2='#3a6e3c',GRNL='#a3d48a',PNK='#f49ab9',PNK2='#d8638c',PNKL='#ffd6e4',TRK='#8f6440',POT='#8a4632',STD='#cfa46a',SOIL='#4a3226',WAT='#8fc3ea';
+const BT=.4,CS=6.0,END=37.7;
+// "Deck the Halls" (traditional Welsh carol, public domain), written in C, played in G
+const ML1=[[67,1.5],[65,.5],[64,1],[62,1],[60,1],[62,1],[64,1],[60,1],[62,.5],[64,.5],[65,.5],[62,.5],[64,1.5],[62,.5],[60,1],[59,1],[60,2]];
+const ML3=[[62,1.5],[64,.5],[65,1],[62,1],[64,1.5],[65,.5],[67,1],[62,1],[64,.5],[66,.5],[67,1],[69,.5],[71,.5],[72,1],[71,1],[69,1],[67,2]];
+const ML4=[[67,1.5],[65,.5],[64,1],[62,1],[60,1],[62,1],[64,1],[60,1],[69,.5],[69,.5],[69,.5],[69,.5],[67,1.5],[65,.5],[64,1],[62,1],[60,2]];
+const SONG=[...ML1,...ML1,...ML3,...ML4],ONS=[];{let b=0;SONG.forEach(([m,l])=>{ONS.push(b);b+=l})}
+const NT=i=>CS+ONS[i]*BT;
+const rnd=i=>{const x=Math.sin(i*12.9898+4.1)*43758.5453;return x-Math.floor(x)};
+
+/* ================= bonsai: the pieces (one per melody note) ================= */
+const PC=[],P=(k,x,y,w,h,c,r=0)=>PC.push({k,x,y,w,h,c,r});
+// verse 1: stand, pot, rim, soil, moss
+P('brick',110,366,20,12,STD);P('brick',250,366,20,12,STD);P('plate',137,356,86,8,STD);P('plate',223,356,86,8,STD);
+P('brick',128,338,52,28,POT);P('brick',180,338,52,28,POT);P('brick',232,338,52,28,POT);P('brick',115,310,26,28,POT);
+P('brick',154,310,52,28,POT);P('brick',206,310,52,28,POT);P('brick',245,310,26,28,POT);P('plate',138,292,84,8,POT);P('plate',222,292,84,8,POT);P('soil',143,285,74,6,SOIL);
+P('soil',217,285,74,6,SOIL);P('moss',130,280,7,7,GRN);P('moss',232,281,6,6,GRN);
+// verse 2: trunk, branches
+[[182,274.5,32],[176,259.5,30],[170,244.5,28],[168,229.5,26],[172,214.5,26],[180,199.5,24],[188,184.5,22],[192,169.5,20]].forEach(([x,y,w])=>P('brick',x,y,w,15,TRK));
+[[146,228,30,12],[210,188,28,-12],[120,220,28,16],[236,180,28,-16],[96,208,26,26],[262,170,26,-24],[186,150,24,60],[174,136,24,40],[160,124,22,20]].forEach(([x,y,w,r])=>P('brick',x,y,w,11,TRK,r));
+// verse 3 pops these leaf clusters, verse 4 turns them into blossoms
+const LV=[[70,214,22],[100,204,24],[128,216,20],[86,190,18],[248,180,22],[278,170,24],[306,182,20],[262,156,18],[114,188,18],[292,152,18],[150,128,22],[210,128,22],[180,116,26],[232,144,16],[164,100,18],[198,96,20],[180,80,16]];
+function studs(w,h,c){const n=Math.max(1,Math.round(w/16)),sp=w/n;let s='';for(let i=0;i<n;i++)s+=`<rect x="${f(-w/2+sp*(i+.5)-4)}" y="${f(-h/2-4.2)}" width="8" height="5.2" rx="1.4" fill="${c}"${K(1.4)}/>`;return s}
+function pieceSVG(p){const{k,w,h,c}=p;
+  if(k==='moss')return `<circle r="${w}" fill="${c}"${K(1.6)}/><circle cx="${f(-w*.3)}" cy="${f(-w*.3)}" r="${f(w*.32)}" fill="${GRNL}"/>`;
+  if(k==='soil')return `<rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" fill="${c}"${K(1.6)}/>`+[0,1,2,3].map(i=>`<circle cx="${f(-w/2+9+i*(w-18)/3)}" cy="${f(-h/2+1.5)}" r="1.7" fill="#a08060"/>`).join('');
+  return studs(w,h,c)+`<rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="1.5" fill="${c}"${K(2)}/><rect x="${f(-w/2+2.5)}" y="${f(-h/2+2)}" width="${f(w-5)}" height="${f(Math.min(3,h*.22))}" rx="1" fill="#fff" opacity=".3"/>`}
+const CL=[[-.55,.12,.62],[.55,.14,.6],[0,-.22,.74],[.08,.34,.6]];
+function cloud(R,fill,deco){return CL.map(([x,y,r])=>`<circle cx="${f(x*R)}" cy="${f(y*R)}" r="${f(r*R)}" fill="${INK}" stroke="${INK}" stroke-width="5"/>`).join('')+CL.map(([x,y,r])=>`<circle cx="${f(x*R)}" cy="${f(y*R)}" r="${f(r*R)}" fill="${fill}"/>`).join('')+deco}
+const leafDeco=R=>`<path d="M${f(-R*.6)} ${f(R*.2)} q${f(R*.18)} ${f(-R*.2)} ${f(R*.36)} 0 M${f(R*.05)} ${f(-R*.3)} q${f(R*.18)} ${f(-R*.2)} ${f(R*.36)} 0 M${f(-R*.15)} ${f(R*.52)} q${f(R*.18)} ${f(-R*.2)} ${f(R*.36)} 0" fill="none" stroke="${GRN2}" stroke-width="1.6" stroke-linecap="round"/><circle cx="${f(-R*.3)}" cy="${f(-R*.48)}" r="${f(R*.16)}" fill="${GRNL}"/>`;
+const bloomDeco=R=>[[-.5,.15],[.45,.2],[0,-.38],[.15,.5],[-.15,0],[.55,-.22]].map(([x,y])=>`<circle cx="${f(x*R)}" cy="${f(y*R)}" r="${f(R*.16)}" fill="${PNKL}" stroke="${PNK2}" stroke-width=".9"/><circle cx="${f(x*R)}" cy="${f(y*R)}" r="${f(R*.055)}" fill="${PNK2}"/>`).join('');
+const flower=(x,y,r)=>[0,1,2,3,4].map(k=>{const a=-Math.PI/2+k*2*Math.PI/5;return `<circle cx="${f(x+r*Math.cos(a))}" cy="${f(y+r*Math.sin(a))}" r="${f(r*.72)}" fill="${PNK}"${K(1.5)}/>`}).join('')+`<circle cx="${x}" cy="${y}" r="${f(r*.5)}" fill="${YEL}"${K(1.3)}/>`;
+
+/* ================= bonsai: the frog that pretends to be a blossom ================= */
+function frogSVG(){return `<g id="frog" opacity="0">`+
+  `<ellipse cx="-8" cy="-1.5" rx="4.5" ry="2.4" fill="${PNK2}"${K(1.2)}/><ellipse cx="8" cy="-1.5" rx="4.5" ry="2.4" fill="${PNK2}"${K(1.2)}/>`+
+  `<ellipse cx="0" cy="-8" rx="10.5" ry="8" fill="${PNK}"${K(1.8)}/><ellipse cx="0" cy="-5.5" rx="6" ry="4" fill="${PNKL}"/>`+
+  `<circle cx="-5.2" cy="-14.5" r="4.6" fill="${PNK}"${K(1.6)}/><circle cx="5.2" cy="-14.5" r="4.6" fill="${PNK}"${K(1.6)}/>`+
+  `<g id="fEc"><path d="M-7.5 -14.5 q2.3 2 4.6 0 M2.9 -14.5 q2.3 2 4.6 0" fill="none" stroke="${INK}" stroke-width="1.2" stroke-linecap="round"/></g>`+
+  `<g id="fEo"><circle cx="-5.2" cy="-14.8" r="3.6" fill="#fffdf6"${K(1.1)}/><circle cx="5.2" cy="-14.8" r="3.6" fill="#fffdf6"${K(1.1)}/><circle cx="-4.4" cy="-14.4" r="1.8" fill="${INK}"/><circle cx="6" cy="-14.4" r="1.8" fill="${INK}"/></g>`+
+  `<path d="M-5 -7.5 Q0 -4.5 5 -7.5" fill="none" stroke="${INK}" stroke-width="1.2" stroke-linecap="round"/>`+
+  `<g id="fSac"><circle cx="0" cy="-3.5" r="4.6" fill="${PNKL}"${K(1.1)}/></g>`+
+  `<text id="kv" x="-12" y="-24" text-anchor="end" font-family="Rye, Georgia, serif" font-size="11" fill="${INK}" opacity="0">kvekk!</text></g>`}
+
+/* ================= bonsai: the gift that knocks back ================= */
+function boxSVG(){let b=`<g id="box"><ellipse cx="180" cy="375" rx="76" ry="6" fill="${INK}" opacity=".2"/><g id="boxB"><rect x="116" y="260" width="128" height="112" fill="${CR2}"/>`;
+  for(let j=274,r=0;j<368;j+=18,r++)for(let i=126+(r%2?9:0);i<240;i+=18)b+=`<circle cx="${i}" cy="${j}" r="3.4" fill="${GRN}"/>`;
+  b+=`<rect x="116" y="260" width="128" height="112" fill="none"${K(3)}/><rect x="173" y="260" width="14" height="112" fill="${RED}"${K(2)}/><rect x="116" y="306" width="128" height="14" fill="${RED}"${K(2)}/></g>`;
+  b+=`<g id="lid"><rect x="108" y="244" width="144" height="20" fill="${CR2}"${K(3)}/>`;
+  for(let i=122;i<246;i+=18)b+=`<circle cx="${i}" cy="254" r="3.2" fill="${GRN}"/>`;
+  b+=`<rect x="173" y="244" width="14" height="20" fill="${RED}"${K(2)}/>`;
+  b+=`<g id="tag"><path d="M170 246 Q140 252 112 297" fill="none" stroke="${INK}" stroke-width="1.6"/><path d="M114 276 H46 V318 H114 L122 297Z" fill="${CR2}"${K(2.4)}/><circle cx="112" cy="297" r="3" fill="${CR}"${K(1.2)}/><text x="80" y="303" text-anchor="middle" font-family="Yesteryear, cursive" font-size="18" textLength="58" lengthAdjust="spacingAndGlyphs" fill="${INK}">Til Karyna</text></g>`;
+  b+=`<ellipse cx="164" cy="238" rx="15" ry="8.5" transform="rotate(-20 164 238)" fill="${RED}"${K(2.5)}/><ellipse cx="196" cy="238" rx="15" ry="8.5" transform="rotate(20 196 238)" fill="${RED}"${K(2.5)}/><circle cx="180" cy="243" r="6.5" fill="${RED}"${K(2.5)}/></g></g>`;
+  return b}
+
+/* ================= bonsai: the whole shot ================= */
+const ARC='M30 452 Q180 538 330 452';
+function sceneB(){
+  let o=`<rect width="360" height="380" fill="${CR}"/>`;
+  for(let y=20,r=0;y<372;y+=34,r++)for(let x=(r%2?17:0)+8;x<360;x+=34)o+=`<path d="M${x} ${y-4} l4 4 l-4 4 l-4 -4Z" fill="#dccb9f"/>`;
+  const G='M-10 6 Q42 46 92 12 Q138 46 180 12 Q222 46 268 12 Q318 46 370 6';
+  o+=`<path d="${G}" fill="none" stroke="${INK}" stroke-width="13" stroke-linecap="round"/><path d="${G}" fill="none" stroke="${TREE}" stroke-width="8" stroke-linecap="round"/>`;
+  [42,137,223,318].forEach((x,i)=>o+=`<rect x="${x-3}" y="27" width="6" height="5" fill="${GRY}"${K(1.2)}/><ellipse id="bu${i}" cx="${x}" cy="38" rx="5" ry="7" fill="${YEL}"${K(1.6)}/>`);
+  [30,330].forEach((x,i)=>o+=`<rect x="${x-10}" y="364" width="20" height="8" fill="${GRY}"${K(2)}/><rect x="${x-6}" y="302" width="12" height="62" fill="${CR2}"${K(2)}/><rect x="${x+1}" y="304" width="3" height="58" fill="#e0d2b0"/><g id="fl${i}">${flame(x,302,1.2)}</g>`);
+  o+=`<rect y="372" width="360" height="20" fill="#e6d6b0"/><line x1="0" x2="360" y1="372" y2="372" stroke="${INK}" stroke-width="2.5"/><rect y="390" width="360" height="250" fill="${CR2}"/><line x1="0" x2="360" y1="390" y2="390" stroke="${INK}" stroke-width="2.5"/>`;
+  [60,124,236,300].forEach(x=>o+=`<path d="M${x} 426 V640" stroke="#e7d9b8" stroke-width="2"/>`);
+  o+=emb(-6,366,397,22);
+  o+=`<g id="tree">`+PC.map((p,i)=>`<g id="pc${i}" opacity="0">${pieceSVG(p)}</g>`).join('');
+  LV.forEach(([x,y,R],i)=>{o+=`<g transform="translate(${x} ${y})"><g id="lfg${i}" transform="scale(0)">${cloud(R,GRN,leafDeco(R))}</g><g id="lfp${i}" opacity="0">${cloud(R,PNK,bloomDeco(R))}</g><g id="lfr${i}" opacity="0">${rays(0,0,R+5,R+14,8,INK,2.2,.2)}</g><g id="lfq${i}" opacity="0">${[...Array(8)].map((_,k)=>`<ellipse cx="${f((R+8)*Math.cos(k*.785))}" cy="${f((R+8)*Math.sin(k*.785))}" rx="3.6" ry="2.4" fill="${PNK}"${K(.9)}/>`).join('')}</g></g>`});
+  o+=`</g>`+frogSVG();
+  o+=[...Array(26)].map((_,i)=>`<ellipse id="pt${i}" rx="3.4" ry="2.2" fill="${PNK}" stroke="${INK}" stroke-width=".8" opacity="0"/>`).join('');
+  o+=boxSVG();
+  const FC=[TRK,POT,STD,GRN];
+  for(let i=0;i<22;i++){const w=f(12+rnd(i+200)*12);o+=`<g id="fo${i}" opacity="0"><rect x="${f(-w/2)}" y="-5" width="${w}" height="10" rx="1.5" fill="${FC[i%4]}"${K(1.6)}/></g>`}
+  const PF=[[-40,0,22],[-15,-14,26],[15,-10,24],[40,2,20],[0,10,22],[-28,14,16]];
+  o+=`<g id="puff" opacity="0">${PF.map(([x,y,r])=>`<circle cx="${180+x}" cy="${352+y}" r="${r}" fill="${INK}" stroke="${INK}" stroke-width="5"/>`).join('')}${PF.map(([x,y,r])=>`<circle cx="${180+x}" cy="${352+y}" r="${r}" fill="${CR2}"/>`).join('')}</g>`;
+  // "God jul!" and the signature
+  o+=`<path id="arc5" d="${ARC}" fill="none"/>`;
+  const T5=(fill,dx,dy,extra='')=>`<text font-family="Yesteryear, cursive" font-size="76" text-anchor="middle" fill="${fill}" transform="translate(${dx} ${dy})"${extra}><textPath href="#arc5" startOffset="50%">God jul!</textPath></text>`;
+  o+=`<g mask="url(#m5)">${T5(INK,3.5,4.5,' opacity=".3"')}${T5(RED,0,0,` stroke="${INK}" stroke-width="3" paint-order="stroke" stroke-linejoin="round"`)}</g>`;
+  o+=`<clipPath id="sigc"><rect id="sigr" x="92" y="520" width="0" height="40"/></clipPath><g clip-path="url(#sigc)"><text x="180" y="548" text-anchor="middle" font-family="Yesteryear, cursive" font-size="28" textLength="172" lengthAdjust="spacingAndGlyphs" fill="${INK}">Hilsen Flemming</text></g>`;
+  o+=`<polygon id="pen5" points="${starPts(0,0,9,3.5)}" fill="${YEL}"${K(1.6)} opacity="0"/>`;
+  // Karyna's hand (knocks), then both hands (clap)
+  o+=`<g id="knock" opacity="0"><path id="armK" fill="none" stroke="${INK}" stroke-width="9" stroke-linecap="round"/><g id="gK">${glove(14)}</g><g id="surp" opacity="0" fill="none" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"><path d="M-2 -26 v-12 M-16 -20 l-8 -8 M12 -20 l8 -8"/></g></g>`;
+  o+=`<g id="clap" opacity="0"><path id="armL" fill="none" stroke="${INK}" stroke-width="9" stroke-linecap="round"/><path id="armR" fill="none" stroke="${INK}" stroke-width="9" stroke-linecap="round"/><g id="gL">${glove(16)}</g><g id="gR">${glove(16)}</g></g>`;
+  $('sc').innerHTML=svg(`<g id="cam">${o}</g>`,`<mask id="m5" maskUnits="userSpaceOnUse" x="0" y="0" width="360" height="640"><path id="m5p" d="${ARC}" stroke="#fff" stroke-width="160" fill="none" pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="1"/></mask>`,'Et julebord der en gave blir til et bonsaitre av byggeklosser');
+  PC.forEach((p,i)=>{p.el=$('pc'+i);p.t=NT(i);p.sx=p.x+(rnd(i)-.5)*90;p.sy=-50-rnd(i+99)*90;p.spin=(rnd(i+7)-.5)*720});
+}
+
+/* ================= bonsai: animation ================= */
+function rIntro(t){
+  const vis=t<4.95,bx=$('box');bx.setAttribute('opacity',vis?1:0);
+  if(vis){const j=hop(t,2.5,.22)+hop(t,2.8,.22),land=Math.max(0,1-Math.abs(t-2.72)/.06)+Math.max(0,1-Math.abs(t-3.02)/.06);
+    const tr=seg(t,3.3,3.98),sh=Math.sin(Math.PI*tr)*Math.sin(t*70)*3.5,bul=Math.sin(Math.PI*tr)*.06*Math.sin(t*34),col=eIO(seg(t,4.45,4.95));
+    const sx=1+bul+land*.08+col*.3,sy=(1-bul-land*.12)*(1-col*.94);
+    $('boxB').setAttribute('transform',`translate(180 372) rotate(${f(sh)}) scale(${f(sx)} ${f(sy)}) translate(-180 -372)`);
+    bx.setAttribute('transform',`translate(0 ${f(-j*14)})`);
+    const fl=eO(seg(t,4.0,4.4));
+    $('lid').setAttribute('transform',`translate(${f(fl*40)} ${f((t<4?112*(1-sy):0)-fl*560)}) rotate(${f(sh*1.2+fl*50)} 180 254)`);
+    $('tag').setAttribute('transform',`rotate(${f(Math.sin(t*2.4)*4+(t>2.5&&t<3.2?Math.sin(t*30)*6:0))} 112 297)`)}
+  for(let i=0;i<22;i++){const e=$('fo'+i),tau=t-4.0-rnd(i+300)*.15;if(tau<0||tau>1){e.setAttribute('opacity',0);continue}
+    const x=180+(rnd(i+600)-.5)*80+(rnd(i+400)-.5)*260*tau,y=258-(650+rnd(i+500)*350)*tau+450*tau*tau;
+    e.setAttribute('opacity',y>-30?1:0);e.setAttribute('transform',`translate(${f(x)} ${f(y)}) rotate(${f((rnd(i+700)-.5)*900*tau)})`)}
+  const pf=seg(t,4.95,5.6),pu=$('puff');pu.setAttribute('opacity',t>=4.95&&pf<1?f(1-pf*pf):0);pu.setAttribute('transform',`translate(180 352) scale(${f(.5+.8*eO(pf))}) translate(-180 -352)`)}
+function rKnock(t){const kn=$('knock'),vis=t>.95&&t<3.5;kn.setAttribute('opacity',vis?1:0);if(!vis)return;
+  const H0=[430,720],H1=[264,326],HK=[250,326],HB=[290,372];let H;
+  if(t<1.5)H=QP(H0,[350,560],H1,eIO(seg(t,1.0,1.5)));
+  else if(t<2.5){const k=Math.max(Math.sin(Math.PI*seg(t,1.6,1.74)),Math.sin(Math.PI*seg(t,1.9,2.04)));H=[lerp(H1[0],HK[0],k),H1[1]]}
+  else if(t<3.0){const k=eO(seg(t,2.5,2.62));H=[lerp(H1[0],HB[0],k)+(t<2.95?Math.sin(t*50)*2:0),lerp(H1[1],HB[1],k)]}
+  else H=QP(HB,[370,520],H0,eI(seg(t,3.0,3.45)));
+  $('armK').setAttribute('d',`M390 676 Q${f(H[0]+70)} ${f(H[1]+150)} ${f(H[0]+12)} ${f(H[1]+6)}`);
+  $('gK').setAttribute('transform',`translate(${f(H[0])} ${f(H[1])}) scale(-1 1) rotate(-15)`);
+  const s=$('surp');s.setAttribute('opacity',t>2.52&&t<2.95?1:0);s.setAttribute('transform',`translate(${f(H[0])} ${f(H[1])})`)}
+const FALL=.42;
+function rPieces(t){PC.forEach(p=>{const e=p.el;if(t<p.t-FALL){e.setAttribute('opacity',0);return}e.setAttribute('opacity',1);
+  if(t<p.t){const q=seg(t,p.t-FALL,p.t);e.setAttribute('transform',`translate(${f(lerp(p.sx,p.x,q))} ${f(lerp(p.sy,p.y,q*q))}) rotate(${f(p.r+(1-q)*p.spin)})`);return}
+  const s=Math.sin(Math.PI*seg(t,p.t,p.t+.16))*.22;
+  e.setAttribute('transform',`translate(${p.x} ${f(p.y+p.h/2)}) rotate(${p.r}) scale(${f(1+s*.6)} ${f(1-s)}) translate(0 ${-p.h/2})`)})}
+let LG=[];
+function rLeaves(t){LV.forEach((L,i)=>{const[g,pk,ry,pq]=LG[i],tp=NT(34+i),tb=NT(51+i);
+  const pop=t<tp?0:eBack(seg(t,tp,tp+.28)),fo=seg(t,tb,tb+.12);
+  g.setAttribute('transform',`scale(${f(pop*(1-.2*fo))})`);g.setAttribute('opacity',f(1-fo));
+  if(t<tb)pk.setAttribute('opacity',0);else{pk.setAttribute('opacity',1);pk.setAttribute('transform',`scale(${f(eBack(seg(t,tb,tb+.3)))})`)}
+  const r1=seg(t,tp,tp+.25);ry.setAttribute('opacity',t>=tp&&r1<1?f(1-r1):0);ry.setAttribute('transform',`scale(${f(.85+.4*r1)})`);
+  const r2=seg(t,tb,tb+.55);pq.setAttribute('opacity',t>=tb&&r2<1?f(1-r2):0);pq.setAttribute('transform',`scale(${f(.7+.9*r2)})`)})}
+function rPetals(t){const t0b=NT(51);for(let i=0;i<26;i++){const e=$('pt'+i),st=t0b+i*.28;if(t<st){e.setAttribute('opacity',0);continue}
+  const life=(t-st)%6.5,[x,y,R]=LV[(i*7)%17],px=x+(rnd(i+800)-.5)*R*1.4+Math.sin(life*2.2+i)*12,py=y+life*44;
+  e.setAttribute('opacity',f(Math.min(1,life*4)*(1-seg(life,5,6.5))));e.setAttribute('transform',`translate(${f(px)} ${f(py)}) rotate(${f(life*120+i*40)})`)}}
+function rFrog(t){const fr=$('frog');if(t<NT(57)){fr.setAttribute('opacity',0);return}fr.setAttribute('opacity',1);
+  const P0=[318,172],P1=[292,373],hp=seg(t,36.4,36.88),pos=t<36.4?P0:hp<1?QP(P0,[356,70],P1,eIO(hp)):P1;
+  const land=Math.max(0,1-Math.abs(t-36.92)/.1),pre=Math.max(0,1-Math.abs(t-36.32)/.1),air=hp>0&&hp<1?.12:0,S=1.35;
+  fr.setAttribute('transform',`translate(${f(pos[0])} ${f(pos[1])}) scale(${f(S*(1+.2*land+.15*pre-air*.5))} ${f(S*(1-.25*land-.2*pre+air))})`);
+  const open=t<35.6?0:eBack(seg(t,35.6,35.8)),bl=(t>37.8&&(t%2.6)<.12)||Math.abs(t-37.45)<.06?.1:1;
+  $('fEo').setAttribute('transform',`translate(0 -14.8) scale(1 ${f(Math.max(0,open*bl))}) translate(0 14.8)`);$('fEc').setAttribute('opacity',open>.5?0:1);
+  const cr=(a)=>Math.max(Math.sin(Math.PI*seg(t,a,a+.24)),Math.sin(Math.PI*seg(t,a+.12,a+.36)));
+  const sac=Math.max(cr(36.0),cr(37.2),t>38.5&&(t%3)<.3?Math.sin(Math.PI*(t%3)/.3):0);
+  $('fSac').setAttribute('transform',`translate(0 -3.5) scale(${f(sac)}) translate(0 3.5)`);
+  $('kv').setAttribute('opacity',(t>=36&&t<36.6)||(t>=37.2&&t<37.9)?1:0)}
+function rText(t){const w=eIO(seg(t,32.3,34.3));$('m5p').setAttribute('stroke-dashoffset',f(1-w));
+  const w2=eIO(seg(t,34.3,35.1));$('sigr').setAttribute('width',f(178*w2));
+  const pen=$('pen5');
+  if(t>32.3&&t<34.3){const[x,y]=QP([30,452],[180,538],[330,452],.06+.88*w);pen.setAttribute('opacity',1);pen.setAttribute('transform',`translate(${f(x)} ${f(y-30)}) rotate(${f(t*300)})`)}
+  else if(t>=34.3&&t<35.3){pen.setAttribute('opacity',f(1-seg(t,35.1,35.3)));pen.setAttribute('transform',`translate(${f(92+178*w2)} 538) rotate(${f(t*300)})`)}
+  else pen.setAttribute('opacity',0)}
+function rClap(t){const cp=$('clap'),vis=t>31.38&&t<33;cp.setAttribute('opacity',vis?1:0);if(!vis)return;
+  const up=eO(seg(t,31.38,31.6))-eI(seg(t,32.55,32.95)),c=Math.max(0,1-Math.abs(t-31.6)/.1,1-Math.abs(t-31.8)/.1),jz=seg(t,31.95,32.08)*(1-seg(t,32.5,32.7));
+  const y=lerp(710,566,up)-jz*16,L=[lerp(lerp(116,166,c),100,jz),y],R=[lerp(lerp(244,194,c),260,jz),y],wg=jz>0?Math.sin(t*40)*14:0;
+  $('armL').setAttribute('d',`M-24 676 Q${f(L[0]-50)} ${f(L[1]+90)} ${f(L[0]-6)} ${f(L[1]+10)}`);
+  $('armR').setAttribute('d',`M384 676 Q${f(R[0]+50)} ${f(R[1]+90)} ${f(R[0]+6)} ${f(R[1]+10)}`);
+  $('gL').setAttribute('transform',`translate(${f(L[0])} ${f(L[1])}) rotate(${f(-15+wg)})`);
+  $('gR').setAttribute('transform',`translate(${f(R[0])} ${f(R[1])}) scale(-1 1) rotate(${f(-15+wg)})`)}
+function rDeco(t){const on=t>=CS&&t<32.4,c=on?Math.cos(Math.PI*(t-CS)/BT):0,bt=Math.floor((t-CS)/BT),zs=1+.35*(1-eIO(seg(t,12.4,17.6)));
+  $('cam').setAttribute('transform',`translate(172 305) scale(${f(zs)}) translate(-172 -305)`);
+  $('tree').setAttribute('transform',`translate(180 372) scale(${f(1-.012*c)} ${f(1+.018*c)}) translate(-180 -372)`);
+  for(let i=0;i<4;i++)$('bu'+i).setAttribute('fill',on?((bt+i)%2?YEL:CR2):YEL);
+  [30,330].forEach((x,i)=>$('fl'+i).setAttribute('transform',`translate(${x} 302) scale(${f(1+.1*Math.sin(t*9+i*2))} ${f(1+.12*Math.sin(t*13+i))}) translate(${-x} -302)`));
+  $('flash').style.opacity=t>=25.2&&t<25.6?f(.4*(1-seg(t,25.2,25.6))):0}
+function rB(t){rIntro(t);rKnock(t);rPieces(t);rLeaves(t);rPetals(t);rFrog(t);rText(t);rClap(t);rDeco(t)}
+
+/* ================= start screen ================= */
+function startScreen(){
+  let o=`<rect width="360" height="640" fill="${INK}"/>`;
+  for(let r=640,i=0;r>130;r-=28,i++)o+=`<circle cx="180" cy="300" r="${r}" fill="${i%2?'#2f5f33':'#3f7a40'}"/>`;
+  o+=`<g class="pulse">${rays(180,300,138,160,24,CR2,4)}<circle cx="180" cy="300" r="122" fill="${CR}" stroke="${INK}" stroke-width="7"/><circle cx="180" cy="300" r="108" fill="none" stroke="${INK}" stroke-width="2"/>`;
+  o+=`<text x="180" y="288" text-anchor="middle" font-family="Rye, Georgia, serif" font-size="46" fill="${PNK2}" stroke="${INK}" stroke-width="2" paint-order="stroke">TRYKK</text><text x="180" y="342" text-anchor="middle" font-family="Rye, Georgia, serif" font-size="46" fill="${PNK2}" stroke="${INK}" stroke-width="2" paint-order="stroke">HER!</text>`;
+  [[-1,-1],[1,-1],[1,1],[-1,1]].forEach(([a,b])=>o+=flower(180+a*100,300+b*100,10));
+  o+=`</g><path d="M40 520 H320 L306 545 L320 570 H40 L54 545Z" fill="${CR}"${K(4)}/><text x="180" y="553" text-anchor="middle" font-family="Rye, Georgia, serif" font-size="20" fill="${INK}">Skru på lyden</text>`;
+  o+=`<rect width="360" height="640" fill="url(#vigS)"/>`;
+  $('start').innerHTML=svg(o,`<radialGradient id="vigS" cx="50%" cy="47%" r="72%"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".7"/></radialGradient>`);
+}
+
+/* ================= film effects ================= */
+function film(){
+  $('film').innerHTML=svg(`<rect width="360" height="640" fill="url(#vig)"/><g id="specks"></g><rect id="flick" width="360" height="640" fill="#fff" opacity="0"/><path id="iris" fill="#000" fill-rule="evenodd" d=""/>`,`<radialGradient id="vig" cx="50%" cy="48%" r="74%"><stop offset=".55" stop-color="#1a120a" stop-opacity="0"/><stop offset="1" stop-color="#1a120a" stop-opacity=".62"/></radialGradient>`);
+}
+function filmFx(t,fi){
+  const R=n=>Math.random()*n;let s='';
+  for(let i=0;i<6;i++)s+=`<circle cx="${f(R(360))}" cy="${f(R(640))}" r="${f(.6+R(1.8))}" fill="${INK}" opacity="${f(.25+R(.4))}"/>`;
+  if(Math.random()<.35){const x=R(360);s+=`<line x1="${f(x)}" y1="0" x2="${f(x+R(6)-3)}" y2="640" stroke="${Math.random()<.5?INK:'#fff'}" stroke-width=".8" opacity=".35"/>`}
+  if(Math.random()<.3){const x=R(360),y=R(640);s+=`<path d="M${f(x)} ${f(y)} q${f(R(12)-6)} ${f(R(10))} ${f(R(16)-8)} ${f(R(20))}" fill="none" stroke="${INK}" stroke-width="1" opacity=".5"/>`}
+  $('specks').innerHTML=s;$('flick').setAttribute('opacity',f(R(.05)));
+  $('reel').style.transform=`translate(${f(R(1.4)-.7)}px,${f(R(1.4)-.7)}px)`;
+  const p=t<1?eIO(seg(t,0,.9)):1,r=p*(Math.hypot(180,330)+12);
+  $('iris').setAttribute('d',p>=1?'':`M-20 -20 H380 V660 H-20Z M180 310 m${-f(r)} 0 a${f(r)} ${f(r)} 0 1 0 ${f(2*r)} 0 a${f(r)} ${f(r)} 0 1 0 ${-f(2*r)} 0Z`);
+}
+
+/* ================= the music and the sound effects ================= */
+function schedule(t0){
+  const B=BT,C0=t0+CS,beat=k=>C0+k*B,T=7;
+  const kick=(t,v=.42)=>tone(t,130,.22,{vol:v,to:42});
+  const snare=(t,v=.2)=>{noise(t,.15,{vol:v,fr:1900,q:.8});tone(t,210,.07,{vol:v*.45,type:'triangle',to:150})};
+  const hat=(t,v=.035)=>noise(t,.05,{vol:v,type:'highpass',fr:7500});
+  const crash=(t,v=.16)=>noise(t,1.8,{vol:v,type:'highpass',fr:4200,at:.002});
+  const bass=(t,m,d=.28,v=.16)=>{tone(t,mf(m),d,{type:'triangle',vol:v});tone(t,mf(m),d,{vol:v*.6})};
+  const synth=(t,m,d,v,type='sawtooth',cut=2600)=>{const o=AC.createOscillator(),o2=AC.createOscillator(),fl=AC.createBiquadFilter(),g=AC.createGain();
+    o.type=o2.type=type;o.frequency.value=o2.frequency.value=mf(m);o2.detune.value=9;fl.type='lowpass';fl.frequency.setValueAtTime(cut,t);fl.frequency.exponentialRampToValueAtTime(cut*.45,t+Math.max(.08,d));
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.012);g.gain.setValueAtTime(v*.8,t+Math.max(.03,d*.7));g.gain.linearRampToValueAtTime(.0001,t+d+.06);
+    o.connect(fl);o2.connect(fl);fl.connect(g).connect(OUT);o.start(t);o2.start(t);o.stop(t+d+.1);o2.stop(t+d+.1)};
+  const stab=(t,ch,d=.12,v=.035)=>ch.forEach(m=>synth(t,m+T,d,v,'square',2000));
+  const CH={C:[60,64,67],G:[59,62,67],F:[60,65,69],D:[62,66,69]},ROOT={C:43,G:38,F:36,D:45};
+  // intro: knock knock, the gift knocks back, rattles, pops
+  sparkle(t0+.15,84,4,.07,.05);
+  [1.6,1.9].forEach(s=>{tone(t0+s,900,.05,{type:'triangle',vol:.25});noise(t0+s,.03,{vol:.14,fr:2000,q:3})});
+  [2.5,2.8].forEach(s=>{tone(t0+s,480,.09,{type:'triangle',vol:.34});tone(t0+s,150,.14,{vol:.3,to:85});noise(t0+s,.06,{vol:.22,type:'lowpass',fr:700})});
+  whistle(t0+2.56,1500,900,.16,.05);
+  for(let i=0;i<14;i++)noise(t0+3.3+i*.045,.035,{vol:.1,fr:900+(i%3)*300,q:2});
+  whistle(t0+3.3,380,1500,.66,.07);
+  noise(t0+4.0,.25,{vol:.5,type:'lowpass',fr:2600,to:300,at:.002});tone(t0+4.0,760,.2,{vol:.4,to:140,type:'triangle'});
+  noise(t0+4.02,.6,{vol:.14,fr:700,to:4200,q:1.2,at:.05});
+  for(let i=0;i<12;i++)noise(t0+4.06+rnd(i+40)*.4,.03,{vol:.1,fr:2600+rnd(i+60)*1200,q:4});
+  noise(t0+4.45,.5,{vol:.2,type:'lowpass',fr:1300,to:180,at:.03});
+  noise(t0+4.95,.4,{vol:.22,fr:500,q:.8,at:.01});
+  [5.2,5.3,5.4,5.5,5.6,5.7,5.8,5.9].forEach((s,i)=>snare(t0+s,.08+i*.025));kick(t0+5.2);kick(t0+5.6);
+  // the band: "Deck the Halls" as a polka, 150 bpm
+  let k=0;SONG.forEach(([m,l])=>{synth(beat(k),m+T,l*B*.85,.07);bell(beat(k),m+T+12,.03,Math.min(1,l*B+.3));k+=l});
+  const CHH='CCCGGCGCCCCGGCGCGGCGDGGGCCCCFGCC';
+  for(let kk=0;kk<64;kk++){const t=beat(kk),h=kk>>1,c=CHH[h],bb=kk%4;
+    if(bb%2===0){kick(t);bass(t,ROOT[c]+(h>0&&CHH[h-1]===c&&bb===2?7:0))}else{snare(t);stab(t,CH[c]);stab(t+B/2,CH[c],.08,.025)}
+    hat(t,.04);hat(t+B/2,.03);if(kk%8===0)noise(t,.25,{vol:.05,type:'highpass',fr:6500,at:.02})}
+  crash(beat(0));crash(beat(16),.12);crash(beat(32),.14);crash(beat(48),.22);
+  // each brick clicks, each leaf pops, each blossom plings
+  ONS.forEach((b,i)=>{const t=beat(b);
+    if(i<34){noise(t,.03,{vol:.18,fr:3400,q:5});tone(t,2600,.025,{vol:.04,type:'square'})}
+    else if(i<51)tone(t,300,.1,{vol:.13,to:800});
+    else bell(t,SONG[i][0]+T+19,.03,.6)});
+  for(let i=0;i<14;i++)bell(beat(48)-.36+i*.025,[0,2,4,5,7,9,11,12,14,16,17,19,21,23][i]+67+T,.022,.7);
+  // ending: da-da (two claps), DUM
+  [64,64.5].forEach(b=>{const t=beat(b);kick(t,.45);stab(t,CH.C,.1,.045);noise(t,.07,{vol:.3,fr:1500,q:1.4});bass(t,ROOT.C,.14)});
+  const fin=beat(65);kick(fin,.55);crash(fin,.24);bass(fin,31,1.4,.18);bass(fin,43,1.4,.12);[67,71,74,79].forEach(m=>synth(fin,m,1.3,.035,'sawtooth',3000));[91,95,98,103].forEach((m,i)=>bell(fin+i*.03,m,.04,2.4));
+  noise(t0+32.3,2.2,{vol:.03,type:'highpass',fr:6500,at:.3});noise(t0+34.3,.9,{vol:.03,type:'highpass',fr:6500,at:.2});
+  // the frog
+  bell(t0+35.6,96,.03,.4);
+  const ribbit=t=>[0,.12].forEach(d=>{tone(t+d,230,.08,{type:'square',vol:.1,to:150});noise(t+d,.08,{vol:.12,fr:750,q:3})});
+  ribbit(t0+36.0);whistle(t0+36.4,500,1200,.22,.06);whistle(t0+36.62,1200,500,.26,.06);tone(t0+36.9,180,.12,{vol:.2,to:90});noise(t0+36.9,.06,{vol:.12,type:'lowpass',fr:500});ribbit(t0+37.2);
+}
+
+/* ================= render ================= */
+let lastR=-1;
+function render(T){const fi=Math.floor(T*12);if(fi===lastR)return;lastR=fi;const t=fi/12;rB(t);filmFx(t,fi)}
+
+/* ================= before Christmas Eve: the tree is still growing ================= */
+const OPEN=new Date(2026,11,24,0,0,0),GROW0=new Date(2026,11,11,0,0,0);
+function waitScreen(){
+  let o=`<rect width="360" height="640" fill="${CR}"/><g id="wrays">`;
+  for(let i=0;i<28;i+=2){const a=i*2*Math.PI/28,a2=a+Math.PI/28;o+=`<path d="M0 0 L${f(800*Math.cos(a))} ${f(800*Math.sin(a))} L${f(800*Math.cos(a2))} ${f(800*Math.sin(a2))}Z" fill="#e2d1a8"/>`}
+  o+=`</g><text x="180" y="58" text-anchor="middle" font-family="Rye, Georgia, serif" font-size="28" fill="${INK}">Ikke ennå,</text>`;
+  o+=`<text x="180" y="116" text-anchor="middle" font-family="Yesteryear, cursive" font-size="60" fill="${PNK2}" stroke="${INK}" stroke-width="3" paint-order="stroke" stroke-linejoin="round">Karyna!</text>`;
+  const n=Math.round(17*cl((Date.now()-GROW0)/(OPEN-GROW0)));
+  let tr=PC.map(p=>`<g transform="translate(${p.x} ${p.y}) rotate(${p.r})">${pieceSVG(p)}</g>`).join('');
+  LV.slice(0,n).forEach(([x,y,R])=>tr+=`<g transform="translate(${x} ${y})">${cloud(R,GRN,leafDeco(R))}</g>`);
+  o+=`<rect x="14" y="432" width="332" height="10" rx="3" fill="${STD}"${K(2.5)}/>`;
+  o+=`<g id="wtree" transform="translate(146 432) scale(.75) translate(-180 -372)">${tr}</g>`;
+  [[426,RED],[414,CR2],[402,GRN],[390,STD]].forEach(([y,c])=>o+=`<g transform="translate(262 ${y})">${pieceSVG({k:'brick',w:36,h:12,c})}</g>`);
+  o+=`<g id="wcan"><path d="M-14 -9 h28 v16 q0 5 -5 5 h-18 q-5 0 -5 -5Z" fill="${GRY}"${K(2.4)}/><path d="M-6 -9 q8 -15 16 0" fill="none" stroke="${INK}" stroke-width="2.8"/><path d="M-12 2 L-42 -16" stroke="${INK}" stroke-width="7" stroke-linecap="round"/><path d="M-12 2 L-42 -16" stroke="${GRY}" stroke-width="3.4" stroke-linecap="round"/><ellipse cx="-44" cy="-17" rx="3.2" ry="5.5" transform="rotate(-30 -44 -17)" fill="${GRY}"${K(1.6)}/></g>`;
+  o+=`<g transform="translate(262 384) scale(1.15)">${nisseB('wn')}</g>`;
+  o+=[...Array(6)].map((_,k)=>`<ellipse id="wd${k}" rx="2.2" ry="3" fill="${WAT}"${K(1)} opacity="0"/>`).join('');
+  o+=`<text x="180" y="470" text-anchor="middle" font-family="Rye, Georgia, serif" font-size="16" fill="${INK}">Treet vokser fortsatt!</text>`;
+  ['dager','timer','min','sek'].forEach((l,i)=>{const x=22+i*82;
+    o+=`<rect x="${x}" y="484" width="70" height="58" rx="6" fill="${CR2}"${K(3)}/><line x1="${x+3}" x2="${x+67}" y1="513" y2="513" stroke="${INK}" stroke-width="1" opacity=".25"/>`;
+    o+=`<text id="cd${i}" x="${x+35}" y="525" text-anchor="middle" font-family="Rye, Georgia, serif" font-size="30" fill="${GRN2}">00</text><text x="${x+35}" y="560" text-anchor="middle" font-family="Rye, Georgia, serif" font-size="13" fill="${INK}">${l}</text>`});
+  o+=`<text x="180" y="606" text-anchor="middle" font-family="Rye, Georgia, serif" font-size="15" fill="${INK}">Skann koden igjen på julaften</text><rect width="360" height="640" fill="url(#wvig)" pointer-events="none"/>`;
+  $('wait').innerHTML=svg(o,`<radialGradient id="wvig" cx="50%" cy="48%" r="74%"><stop offset=".6" stop-color="#1a120a" stop-opacity="0"/><stop offset="1" stop-color="#1a120a" stop-opacity=".5"/></radialGradient>`,'Ikke ennå, Karyna! Treet vokser fortsatt. Filmen åpnes på julaften, 24. desember.');
+  poseN('wn',{hands:[[-22,-18],[-14,-28]]});
+}
+let wt0=0,wraf=0,wtap=-9;
+function waitLoop(now){const ms=OPEN-Date.now();if(ms<=0){unlock();return}
+  const tt=Math.floor((now-wt0)/1000*12)/12;
+  $('wrays').setAttribute('transform',`translate(180 330) rotate(${f(tt*6)})`);
+  const g=tt%4,ia=seg(g,2.3,2.6)-seg(g,3.4,3.7),ns=tt-wtap,ta=ns>=0&&ns<1.8?seg(ns,0,.25)-seg(ns,1.5,1.8):0,a=Math.max(ia,ta);
+  const ang=-18*a-(ta>0?Math.abs(Math.sin(ns*14))*6:0),rad=ang*Math.PI/180;
+  $('wcan').setAttribute('transform',`translate(232 360) rotate(${f(ang)})`);
+  const tip=[232-44*Math.cos(rad)+17*Math.sin(rad),360-44*Math.sin(rad)-17*Math.cos(rad)];
+  for(let k=0;k<6;k++){const e=$('wd'+k),ph=(tt*1.6+k/6)%1,[x,y]=QP(tip,[tip[0]-16,tip[1]-6],[146+(k%3)*4,368],ph);e.setAttribute('opacity',a>.6?1:0);e.setAttribute('transform',`translate(${f(x)} ${f(y)})`)}
+  const wg=ns>=0&&ns<1.2?Math.sin(ns*22)*3*(1-ns/1.2):0;
+  $('wtree').setAttribute('transform',`translate(146 432) rotate(${f(wg)}) scale(.75) translate(-180 -372)`);
+  $('wn').setAttribute('transform',`rotate(${f(Math.sin(tt*2.2)*2)})`);
+  const sec=Math.floor(ms/1000),v=[Math.floor(sec/86400),Math.floor(sec/3600)%24,Math.floor(sec/60)%60,sec%60];
+  v.forEach((x,i)=>{const e=$('cd'+i),tx=String(x).padStart(2,'0');if(e.textContent!==tx)e.textContent=tx});
+  wraf=requestAnimationFrame(waitLoop)}
+function unlock(){cancelAnimationFrame(wraf);$('wait').classList.add('gone');$('start').inert=false}
+function vann(){wtap=Math.floor((performance.now()-wt0)/1000*12)/12;
+  try{if(!AC)initAudio();if(AC.state!=='running')AC.resume();const n=AC.currentTime+.03;
+    for(let i=0;i<9;i++)tone(n+.12+i*.12+Math.random()*.03,240+Math.random()*240,.07,{vol:.12,to:500+Math.random()*300});noise(n+.1,1.4,{vol:.05,fr:1800,q:.7,at:.25})}catch(e){}}
+
+/* ================= run ================= */
+sceneB();startScreen();film();
+LG=LV.map((_,i)=>['lfg','lfp','lfr','lfq'].map(k=>$(k+i)));
+let t0=null,raf=0;
+function loop(){const t=AC.currentTime-t0;render(Math.max(0,t));if(t>END)$('end').classList.add('on');if(t<END+8)raf=requestAnimationFrame(loop)}
+function play(){if(!AC)initAudio();if(AC.state!=='running')AC.resume();$('end').classList.remove('on');t0=AC.currentTime+.15;schedule(t0);cancelAnimationFrame(raf);lastR=-1;raf=requestAnimationFrame(loop)}
+$('start').addEventListener('click',()=>{$('start').classList.add('gone');play()});
+$('again').addEventListener('click',play);
+const q=new URLSearchParams(location.search).get('t');
+if(q!==null){$('start').style.display='none';render(+q);if(+q>END)$('end').classList.add('on')}else render(0);
+if(q===null&&location.hash!=='#test'&&Date.now()<OPEN){waitScreen();$('start').inert=true;$('wait').style.display='block';$('wait').addEventListener('click',vann);wt0=performance.now();wraf=requestAnimationFrame(waitLoop)}
+
+}
+</script>
+</body></html>
