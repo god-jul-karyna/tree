@@ -26,16 +26,18 @@ body{display:grid;place-items:center;font-family:Rye,Georgia,serif}
 #wait.gone{opacity:0;pointer-events:none}
 .pulse{transform-origin:180px 300px;animation:pl 1.1s ease-in-out infinite}
 @keyframes pl{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
-#end{position:absolute;left:0;right:0;bottom:3.4%;display:flex;justify-content:center;opacity:0;pointer-events:none;transition:opacity .8s}
+#end{position:absolute;left:0;right:0;bottom:3.4%;display:flex;gap:3%;justify-content:center;opacity:0;pointer-events:none;transition:opacity .8s}
 #end.on{opacity:1;pointer-events:auto}
-#end button{font:clamp(15px,4.3vw,19px)/1 Rye,Georgia,serif;min-height:46px;padding:0 1.3em;border-radius:23px;border:3px solid #151515;cursor:pointer;box-shadow:3px 3px 0 #151515;background:#3f7a40;color:#fbf4e4}
+#end button,#end a{font:clamp(15px,4.3vw,19px)/1 Rye,Georgia,serif;min-height:46px;padding:0 1em;border-radius:23px;border:3px solid #151515;display:inline-flex;align-items:center;text-decoration:none;cursor:pointer;box-shadow:3px 3px 0 #151515}
+#again{background:#3f7a40;color:#fbf4e4}
+#howto{background:#f49ab9;color:#151515}
 #end :focus-visible{outline:3px solid #f2c14e;outline-offset:3px}
 </style></head><body>
 <div id="stage" aria-label="Julefilm for Karyna: bonsaien">
   <div id="reel"><div class="layer" id="sc"></div></div>
   <div class="layer" id="flash"></div>
   <div class="layer" id="film"></div>
-  <div id="end"><button id="again" type="button">Se igjen</button></div>
+  <div id="end"><button id="again" type="button">Se igjen</button><a id="howto" href="https://www.lego.com/cdn/product-assets/product.bi.core.pdf/6532381.pdf" target="_blank" rel="noopener">Slik bygger du</a></div>
   <button class="layer" id="start" type="button" aria-label="Trykk her for å starte filmen"></button>
   <div class="layer" id="wait"></div>
 </div>
